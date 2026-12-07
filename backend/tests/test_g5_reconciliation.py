@@ -64,6 +64,12 @@ async def test_g5_concurrent_mixed_operations(client):
     cap = 25
     eid = make_event_db(org["id"], cap)
     users = make_users(60)
+    statuses: list[int] = []
+
+    async def record(resp):
+        statuses.append(resp.status_code)
+
+    client.event_hooks["response"].append(record)
 
     async def actor(u, i):
         n = rnd.randint(1, 3)
@@ -87,6 +93,10 @@ async def test_g5_concurrent_mixed_operations(client):
         return action
 
     await asyncio.gather(*[actor(u, i) for i, u in enumerate(users)])
+    # A deadlock / serialization failure / bug would surface as a 5xx; none may occur.
+    assert len(statuses) >= len(users)
+    assert not [c for c in statuses if c >= 500], sorted(set(statuses))
+    assert set(statuses) <= {200, 201, 409}, sorted(set(statuses))
     s = assert_invariant(eid, "after concurrent mix")
     assert s["available_seats"] >= 0
     with verify_engine.connect() as c:
