@@ -1,0 +1,40 @@
+# Local development stack:  docker compose up --build
+# (credentials below are LOCAL-ONLY defaults, never reuse them in production)
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: booking
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-booking_dev_pw}
+      POSTGRES_DB: booking_db
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U booking -d booking_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://booking:${POSTGRES_PASSWORD:-booking_dev_pw}@db:5432/booking_db
+      JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-me-0123456789abcdef0123}
+      CORS_ORIGINS: http://localhost:5173
+      HOLD_TTL_SECONDS: ${HOLD_TTL_SECONDS:-120}
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["8000:8000"]
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    volumes: ["./frontend:/app"]
+    environment:
+      VITE_API_URL: http://localhost:8000
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    ports: ["5173:5173"]
+    depends_on: [backend]
+
+volumes:
+  pgdata:

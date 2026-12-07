@@ -1,0 +1,25 @@
+# Render Blueprint for the API. Database = Neon/Supabase (paste its connection string as DATABASE_URL).
+services:
+  - type: web
+    name: event-booking-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.1
+      - key: DATABASE_URL
+        sync: false            # secret: Neon/Supabase connection string (with ?sslmode=require)
+      - key: JWT_SECRET
+        generateValue: true    # Render generates a strong random value
+      - key: CORS_ORIGINS
+        sync: false            # your Vercel URL, e.g. https://your-app.vercel.app
+      - key: HOLD_TTL_SECONDS
+        value: "120"
+      - key: ENABLE_SCHEDULER
+        value: "true"
+      - key: ALLOW_ORGANIZER_SIGNUP
+        value: "true"
