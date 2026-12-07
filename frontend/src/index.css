@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+@layer base {
+  :root { color-scheme: light; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+}
