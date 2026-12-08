@@ -55,7 +55,7 @@ Or everything at once: `docker compose up --build` (not run in the authoring san
 | `ENABLE_SCHEDULER` | true | Run the in-process expiry worker |
 | `RATE_LIMIT_ENABLED` | true | 10/min on auth, 60/min on hold/confirm/cancel (per IP, in-memory) |
 | `ALLOW_ORGANIZER_SIGNUP` | true | Set `false` in production; promote organizers with SQL |
-| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | 20 / 20 | Connection pool |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | 5 / 5 | Connection pool |
 
 ## API
 
@@ -67,7 +67,10 @@ Interactive docs at `/docs`. All endpoints except register/login/health require 
 | `POST /api/events` | organizer | 201 |
 | `GET /api/events` | any | `search`, `available_only`, `upcoming_only`, `mine`, `limit`, `offset` |
 | `GET /api/events/{id}` · `GET /api/events/{id}/availability` | any | availability returns counter + live held/booked sums |
-| `PUT /api/events/{id}` | owning organizer | 409 if capacity < allocated |
+| `PUT /api/events/{id}` | owning organizer | 409 if capacity < allocated or cancelled |
+| `POST /api/events/{id}/cancel` | owning organizer | releases active holds, blocks new holds, keeps confirmed bookings |
+| `GET /api/events/{id}/bookings` | owning organizer | attendee list for the event |
+| `GET /api/config` | public | `max_seats_per_hold`, `hold_ttl_seconds`, `allow_organizer_signup` |
 | `POST /api/holds` | any | `{event_id, seat_count}` → 201 `{hold_id, status, seat_count, expires_at, remaining_seconds}`; 409 insufficient seats |
 | `GET /api/holds/{id}` · `DELETE /api/holds/{id}` | owner | cancel releases seats once |
 | `POST /api/holds/{id}/confirm` | owner | **requires `Idempotency-Key`**; 201 first time, 200 + `Idempotent-Replay: true` on replay; 409 expired / key reused with a different request |

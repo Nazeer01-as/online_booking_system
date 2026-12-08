@@ -22,4 +22,8 @@ services:
       - key: ENABLE_SCHEDULER
         value: "true"
       - key: ALLOW_ORGANIZER_SIGNUP
-        value: "true"
+        value: "false"
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "5"

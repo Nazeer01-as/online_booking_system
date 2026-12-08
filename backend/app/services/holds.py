@@ -56,6 +56,8 @@ def create_hold(db: Session, user: CurrentUser, event_id: uuid.UUID, seat_count:
         ev = inventory.lock_event(db, event_id)
         if ev is None:
             raise not_found("Event")
+        if ev.status == "CANCELLED":
+            raise AppError(409, "EVENT_CANCELLED", "This event has been cancelled")
         if not ev.upcoming:
             raise AppError(409, "EVENT_CLOSED", "This event has already taken place")
 

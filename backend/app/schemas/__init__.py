@@ -1,8 +1,8 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, EmailStr, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, EmailStr, Field, ValidationInfo, field_validator
 
 from app.config import get_settings
 
@@ -44,12 +44,35 @@ class TokenOut(BaseModel):
 
 
 # ---------- events ----------
+def _strip_required(v: str, field_name: str) -> str:
+    v = v.strip()
+    if not v:
+        raise ValueError(f"{field_name} must not be blank")
+    return v
+
+
+def _require_future(v: datetime) -> datetime:
+    if v <= datetime.now(timezone.utc):
+        raise ValueError("event_date must be in the future")
+    return v
+
+
 class EventCreate(BaseModel):
     event_name: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=5000)
     venue: str = Field(min_length=1, max_length=200)
     event_date: AwareDatetime
     capacity: int = Field(gt=0, le=1_000_000)
+
+    @field_validator("event_name", "venue")
+    @classmethod
+    def _strip_text(cls, v: str, info: ValidationInfo) -> str:
+        return _strip_required(v, info.field_name or "value")
+
+    @field_validator("event_date")
+    @classmethod
+    def _future_date(cls, v: AwareDatetime) -> AwareDatetime:
+        return _require_future(v)
 
 
 class EventUpdate(BaseModel):
@@ -58,6 +81,23 @@ class EventUpdate(BaseModel):
     venue: str | None = Field(default=None, min_length=1, max_length=200)
     event_date: AwareDatetime | None = None
     capacity: int | None = Field(default=None, gt=0, le=1_000_000)
+
+    @field_validator("event_name", "description", "venue", "event_date", "capacity", mode="before")
+    @classmethod
+    def _reject_null(cls, v, info: ValidationInfo):
+        if v is None:
+            raise ValueError(f"{info.field_name} must not be null")
+        return v
+
+    @field_validator("event_name", "venue")
+    @classmethod
+    def _strip_text(cls, v: str | None, info: ValidationInfo) -> str | None:
+        return None if v is None else _strip_required(v, info.field_name or "value")
+
+    @field_validator("event_date")
+    @classmethod
+    def _future_date(cls, v: AwareDatetime | None) -> AwareDatetime | None:
+        return None if v is None else _require_future(v)
 
 
 class EventOut(BaseModel):
@@ -72,8 +112,25 @@ class EventOut(BaseModel):
     active_held_seats: int
     confirmed_booked_seats: int
     availability_percent: float
+    status: str
     created_at: datetime
     updated_at: datetime
+
+
+class EventBookingOut(BaseModel):
+    booking_id: uuid.UUID
+    user_id: uuid.UUID
+    attendee_name: str
+    attendee_email: str
+    seat_count: int
+    status: str
+    created_at: datetime
+
+
+class ConfigOut(BaseModel):
+    max_seats_per_hold: int
+    hold_ttl_seconds: int
+    allow_organizer_signup: bool
 
 
 class AvailabilityOut(BaseModel):

@@ -18,7 +18,7 @@ export default function Dashboard() {
   const [s, setS] = useState(null);
   const [err, setErr] = useState("");
   useEffect(() => {
-    api.summary().then(setS).catch((e) => setErr(apiError(e).message));
+    api.summary().then((d) => { setS(d); setErr(""); }).catch((e) => setErr(apiError(e).message));
   }, []);
   return (
     <Page title={`Welcome, ${user.name}`} subtitle="Your booking overview">

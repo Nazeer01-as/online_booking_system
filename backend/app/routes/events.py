@@ -5,7 +5,14 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.middleware.auth import get_current_user, require_organizer
-from app.schemas import AvailabilityOut, DashboardOut, EventCreate, EventOut, EventUpdate
+from app.schemas import (
+    AvailabilityOut,
+    DashboardOut,
+    EventBookingOut,
+    EventCreate,
+    EventOut,
+    EventUpdate,
+)
 from app.services import events as svc
 from app.services.holds import CurrentUser
 
@@ -69,6 +76,24 @@ def update_event(
     db: Session = Depends(get_db),
 ):
     return svc.update_event(db, user, event_id, data)
+
+
+@router.post("/events/{event_id}/cancel", response_model=EventOut)
+def cancel_event(
+    event_id: uuid.UUID,
+    user: CurrentUser = Depends(require_organizer),
+    db: Session = Depends(get_db),
+):
+    return svc.cancel_event(db, user, event_id)
+
+
+@router.get("/events/{event_id}/bookings", response_model=list[EventBookingOut])
+def event_bookings(
+    event_id: uuid.UUID,
+    user: CurrentUser = Depends(require_organizer),
+    db: Session = Depends(get_db),
+):
+    return svc.event_bookings(db, user, event_id)
 
 
 @router.get("/dashboard/summary", response_model=DashboardOut)

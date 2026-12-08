@@ -5,7 +5,7 @@ from sqlalchemy import and_, func, select, update
 from sqlalchemy.orm import Session
 
 from app.database import unit_of_work
-from app.models import Booking, Event, Hold
+from app.models import Booking, Event, Hold, User
 from app.schemas import EventCreate, EventUpdate
 from app.services import inventory
 from app.services.holds import CurrentUser
@@ -44,6 +44,7 @@ def _event_select():
             Event.event_date,
             Event.capacity,
             Event.available_seats,
+            Event.status,
             func.coalesce(h.c.held, 0).label("active_held_seats"),
             func.coalesce(b.c.booked, 0).label("confirmed_booked_seats"),
             Event.created_at,
@@ -104,12 +105,16 @@ def list_events(
     inventory.sweep_expired(db)
     stmt = _event_select()
     conds = []
-    if search:
-        like = f"%{search.strip()}%"
+    if search and (q := search.strip()):
+        escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{escaped}%"
         conds.append(
-            Event.event_name.ilike(like) | Event.venue.ilike(like) | Event.description.ilike(like)
+            Event.event_name.ilike(like, escape="\\")
+            | Event.venue.ilike(like, escape="\\")
+            | Event.description.ilike(like, escape="\\")
         )
     if available_only:
+        conds.append(Event.status == "ACTIVE")
         conds.append(Event.available_seats > 0)
     if upcoming_only:
         conds.append(Event.event_date > func.now())
@@ -148,6 +153,8 @@ def update_event(db: Session, user: CurrentUser, event_id: uuid.UUID, data: Even
         ev = inventory.lock_event(db, event_id)
         if ev is None or ev.organizer_id != user.id:
             raise not_found("Event")  # don't reveal other organizers' events
+        if ev.status == "CANCELLED":
+            raise AppError(409, "EVENT_CANCELLED", "Cancelled events cannot be edited")
         inventory.release_expired_locked(db, event_id)
         current = db.execute(
             select(Event.capacity, Event.available_seats).where(Event.id == event_id)
@@ -177,13 +184,73 @@ def update_event(db: Session, user: CurrentUser, event_id: uuid.UUID, data: Even
     return get_event(db, event_id)
 
 
+def cancel_event(db: Session, user: CurrentUser, event_id: uuid.UUID) -> dict:
+    """Cancel an event, release all active holds, and keep confirmed bookings intact."""
+    with unit_of_work(db):
+        ev = inventory.lock_event(db, event_id)
+        if ev is None or ev.organizer_id != user.id:
+            raise not_found("Event")
+        if ev.status == "CANCELLED":
+            raise AppError(409, "EVENT_ALREADY_CANCELLED", "Event is already cancelled")
+        inventory.release_expired_locked(db, event_id)
+        cancelled_holds = db.execute(
+            update(Hold)
+            .where(Hold.event_id == event_id, Hold.status == "ACTIVE")
+            .values(status="CANCELLED", updated_at=func.now())
+            .returning(Hold.seat_count)
+            .execution_options(synchronize_session=False)
+        ).all()
+        released = sum(r.seat_count for r in cancelled_holds)
+        if released:
+            inventory.restore_seats(db, event_id, released)
+        db.execute(
+            update(Event)
+            .where(Event.id == event_id)
+            .values(status="CANCELLED", updated_at=func.now())
+            .execution_options(synchronize_session=False)
+        )
+    log.info(
+        "event cancelled",
+        extra={
+            "event_id": str(event_id),
+            "released_holds": len(cancelled_holds),
+            "released_seats": released,
+        },
+    )
+    return get_event(db, event_id)
+
+
+def event_bookings(db: Session, user: CurrentUser, event_id: uuid.UUID) -> list[dict]:
+    """List bookings/attendees for an event owned by the current organizer."""
+    ev = db.execute(select(Event.organizer_id).where(Event.id == event_id)).first()
+    if ev is None or ev.organizer_id != user.id:
+        db.rollback()
+        raise not_found("Event")
+    rows = db.execute(
+        select(
+            Booking.id.label("booking_id"),
+            Booking.user_id,
+            User.name.label("attendee_name"),
+            User.email.label("attendee_email"),
+            Booking.seat_count,
+            Booking.status,
+            Booking.created_at,
+        )
+        .join(User, User.id == Booking.user_id)
+        .where(Booking.event_id == event_id)
+        .order_by(Booking.created_at.desc())
+    ).all()
+    db.rollback()
+    return [dict(r._mapping) for r in rows]
+
+
 def dashboard(db: Session, user: CurrentUser) -> dict:
     inventory.sweep_expired(db)
     total = db.execute(select(func.count()).select_from(Event)).scalar_one()
     avail = db.execute(
         select(func.count())
         .select_from(Event)
-        .where(Event.available_seats > 0, Event.event_date > func.now())
+        .where(Event.status == "ACTIVE", Event.available_seats > 0, Event.event_date > func.now())
     ).scalar_one()
     holds = db.execute(
         select(func.count())

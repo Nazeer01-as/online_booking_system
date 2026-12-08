@@ -48,11 +48,14 @@ export const api = {
   me: () => http.get("/api/auth/me").then((r) => r.data),
 
   summary: () => http.get("/api/dashboard/summary").then((r) => r.data),
+  config: () => http.get("/api/config").then((r) => r.data),
   events: (params) => http.get("/api/events", { params }).then((r) => r.data),
   event: (id) => http.get(`/api/events/${id}`).then((r) => r.data),
   availability: (id) => http.get(`/api/events/${id}/availability`).then((r) => r.data),
   createEvent: (b) => http.post("/api/events", b).then((r) => r.data),
   updateEvent: (id, b) => http.put(`/api/events/${id}`, b).then((r) => r.data),
+  cancelEvent: (id) => http.post(`/api/events/${id}/cancel`).then((r) => r.data),
+  eventBookings: (id) => http.get(`/api/events/${id}/bookings`).then((r) => r.data),
 
   createHold: (event_id, seat_count) => http.post("/api/holds", { event_id, seat_count }).then((r) => r.data),
   getHold: (id) => http.get(`/api/holds/${id}`).then((r) => r.data),

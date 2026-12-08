@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
-import { apiError } from "../services/api.js";
+import { api, apiError } from "../services/api.js";
 import { Alert, Button, Card, Field } from "../components/ui.jsx";
 
 export default function AuthPage({ mode }) {
@@ -9,8 +9,22 @@ export default function AuthPage({ mode }) {
   const { user, login, register } = useAuth();
   const nav = useNavigate();
   const [f, setF] = useState({ name: "", email: "", password: "", role: "USER" });
+  const [allowOrgSignup, setAllowOrgSignup] = useState(true);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isRegister) return;
+    api.config()
+      .then((c) => {
+        if (c && c.allow_organizer_signup === false) {
+          setAllowOrgSignup(false);
+          setF((prev) => ({ ...prev, role: "USER" }));
+        }
+      })
+      .catch(() => {});
+  }, [isRegister]);
+
   if (user) return <Navigate to="/" replace />;
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -47,7 +61,7 @@ export default function AuthPage({ mode }) {
             type="password" value={f.password} onChange={set("password")}
             autoComplete={isRegister ? "new-password" : "current-password"}
           />
-          {isRegister && (
+          {isRegister && allowOrgSignup && (
             <label className="block text-sm">
               <span className="mb-1 block font-medium text-slate-700">I want to…</span>
               <select value={f.role} onChange={set("role")} className="w-full rounded-lg border border-slate-300 px-3 py-2">

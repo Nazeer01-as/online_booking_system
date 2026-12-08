@@ -15,6 +15,7 @@ from app.config import get_settings
 from app.database import SessionLocal, engine
 from app.middleware.rate_limit import limiter
 from app.routes import admin, auth, bookings, events, holds
+from app.schemas import ConfigOut
 from app.utils.errors import AppError
 from app.utils.logging import configure_logging
 from app.workers.expiry import start_scheduler
@@ -99,6 +100,15 @@ def health():
     with engine.connect() as conn:
         conn.execute(text("SELECT 1"))
     return {"status": "ok"}
+
+
+@app.get("/api/config", response_model=ConfigOut, tags=["meta"])
+def client_config():
+    return {
+        "max_seats_per_hold": settings.max_seats_per_hold,
+        "hold_ttl_seconds": settings.hold_ttl_seconds,
+        "allow_organizer_signup": settings.allow_organizer_signup,
+    }
 
 
 for r in (auth.router, events.router, holds.router, bookings.router, admin.router):

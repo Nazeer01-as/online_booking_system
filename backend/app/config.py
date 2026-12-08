@@ -23,8 +23,8 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     allow_organizer_signup: bool = True
 
-    db_pool_size: int = 20
-    db_max_overflow: int = 20
+    db_pool_size: int = 5
+    db_max_overflow: int = 5
 
     @field_validator("database_url")
     @classmethod

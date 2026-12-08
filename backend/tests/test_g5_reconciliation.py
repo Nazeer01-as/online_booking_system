@@ -176,3 +176,48 @@ async def test_g5_reconciliation_refuses_to_paper_over_overselling(client):
     r = await client.post(f"/api/admin/reconciliation/{eid}", headers=org["headers"])
     assert r.status_code == 409 and r.json()["code"] == "OVER_ALLOCATED"
     assert db_state(eid)["available_seats"] == before  # untouched
+
+
+async def test_g5_reconciliation_no_false_positives_under_live_churn(client):
+    """Concurrent hold/confirm/cancel churn must never cause false reconciliation discrepancies."""
+    rnd = random.Random(42)
+    org = make_user("ORGANIZER")
+    eid = make_event_db(org["id"], 60)
+    users = make_users(20)
+    done = asyncio.Event()
+    discrepancies: list[dict] = []
+
+    async def churn(u, idx):
+        step = 0
+        while not done.is_set():
+            step += 1
+            r = await client.post(
+                "/api/holds", json={"event_id": str(eid), "seat_count": rnd.randint(1, 3)}, headers=u["headers"]
+            )
+            if r.status_code != 201:
+                await asyncio.sleep(0.01)
+                continue
+            hid = r.json()["hold_id"]
+            if step % 2 == 0:
+                c = await client.post(
+                    f"/api/holds/{hid}/confirm",
+                    headers={**u["headers"], "Idempotency-Key": f"churn-{idx}-{step}"},
+                )
+                if c.status_code == 201:
+                    await client.post(f"/api/bookings/{c.json()['booking_id']}/cancel", headers=u["headers"])
+            else:
+                await client.delete(f"/api/holds/{hid}", headers=u["headers"])
+
+    async def poll_reconciliation():
+        for _ in range(60):
+            resp = await client.get("/api/admin/reconciliation", headers=org["headers"])
+            assert resp.status_code == 200
+            for row in resp.json():
+                if row["event_id"] == str(eid) and (not row["consistent"] or row["discrepancy"] != 0):
+                    discrepancies.append(row)
+            await asyncio.sleep(0.01)
+        done.set()
+
+    await asyncio.gather(poll_reconciliation(), *[churn(u, i) for i, u in enumerate(users)])
+    assert not discrepancies, f"False discrepancies under live churn: {discrepancies[:3]}"
+    assert_invariant(eid, "after reconciliation churn")

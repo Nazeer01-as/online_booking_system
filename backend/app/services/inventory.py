@@ -21,6 +21,7 @@ def lock_event(db: Session, event_id: uuid.UUID):
         select(
             Event.id,
             Event.organizer_id,
+            Event.status,
             Event.capacity,
             Event.available_seats,
             (Event.event_date > func.now()).label("upcoming"),

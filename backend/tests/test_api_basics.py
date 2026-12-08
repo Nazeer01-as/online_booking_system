@@ -68,10 +68,156 @@ async def test_event_create_list_get_search(client):
 
 async def test_event_validation(client):
     org = make_user("ORGANIZER")
+    past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
     base = {"event_name": "E", "venue": "V", "event_date": FUTURE, "capacity": 5}
-    for patch in ({"capacity": 0}, {"capacity": -3}, {"event_name": ""}, {"event_date": "2030-01-01T10:00:00"}):
+    for patch in (
+        {"capacity": 0},
+        {"capacity": -3},
+        {"event_name": ""},
+        {"event_name": "   "},
+        {"venue": "   "},
+        {"event_date": "2030-01-01T10:00:00"},
+        {"event_date": past},
+    ):
         r = await client.post("/api/events", json={**base, **patch}, headers=org["headers"])
         assert r.status_code == 422, patch
+
+    created = (
+        await client.post(
+            "/api/events",
+            json={"event_name": "  Trim Me  ", "venue": "  Hall A  ", "event_date": FUTURE, "capacity": 10},
+            headers=org["headers"],
+        )
+    )
+    assert created.status_code == 201
+    eid = created.json()["id"]
+    assert created.json()["event_name"] == "Trim Me"
+    assert created.json()["venue"] == "Hall A"
+
+    for bad_update in (
+        {"event_name": "   "},
+        {"venue": "   "},
+        {"event_name": None},
+        {"venue": None},
+        {"event_date": None},
+        {"capacity": None},
+        {"description": None},
+        {"event_date": past},
+    ):
+        r = await client.put(f"/api/events/{eid}", json=bad_update, headers=org["headers"])
+        assert r.status_code == 422, bad_update
+
+    ok = await client.put(f"/api/events/{eid}", json={"event_name": "  Renamed  ", "venue": "  Hall B  "}, headers=org["headers"])
+    assert ok.status_code == 200
+    assert ok.json()["event_name"] == "Renamed"
+    assert ok.json()["venue"] == "Hall B"
+
+
+async def test_search_escapes_sql_wildcards(client):
+    org = make_user("ORGANIZER")
+    tag = uuid.uuid4().hex[:6]
+    await client.post(
+        "/api/events",
+        json={"event_name": f"Promo 100% {tag}", "venue": "Main", "event_date": FUTURE, "capacity": 10},
+        headers=org["headers"],
+    )
+    await client.post(
+        "/api/events",
+        json={"event_name": f"Under_score {tag}", "venue": "Main", "event_date": FUTURE, "capacity": 10},
+        headers=org["headers"],
+    )
+    await client.post(
+        "/api/events",
+        json={"event_name": f"Plain Show {tag}", "venue": "Main", "event_date": FUTURE, "capacity": 10},
+        headers=org["headers"],
+    )
+
+    pct = (await client.get("/api/events", params={"search": "%"}, headers=org["headers"])).json()
+    pct_names = [e["event_name"] for e in pct if tag in e["event_name"]]
+    assert pct_names == [f"Promo 100% {tag}"]
+
+    under = (await client.get("/api/events", params={"search": "_"}, headers=org["headers"])).json()
+    under_names = [e["event_name"] for e in under if tag in e["event_name"]]
+    assert under_names == [f"Under_score {tag}"]
+
+
+async def test_client_config_endpoint(client):
+    r = await client.get("/api/config")
+    assert r.status_code == 200
+    cfg = r.json()
+    assert cfg["max_seats_per_hold"] == 10
+    assert cfg["hold_ttl_seconds"] >= 1
+    assert isinstance(cfg["allow_organizer_signup"], bool)
+
+
+async def test_event_cancel_and_attendees(client):
+    org = make_user("ORGANIZER")
+    other_org = make_user("ORGANIZER")
+    ev = (
+        await client.post(
+            "/api/events",
+            json={"event_name": "Cancel Test", "venue": "Arena", "event_date": FUTURE, "capacity": 10},
+            headers=org["headers"],
+        )
+    ).json()
+    eid = ev["id"]
+
+    u1 = make_user(name="Attendee One")
+    u2 = make_user(name="Attendee Two")
+
+    # u1 confirms a booking for 3 seats
+    h1 = (await client.post("/api/holds", json={"event_id": eid, "seat_count": 3}, headers=u1["headers"])).json()
+    b1 = (
+        await client.post(f"/api/holds/{h1['hold_id']}/confirm", headers={**u1["headers"], "Idempotency-Key": "ev-c1"})
+    ).json()
+    # u2 holds 4 seats (still ACTIVE)
+    h2 = (await client.post("/api/holds", json={"event_id": eid, "seat_count": 4}, headers=u2["headers"])).json()
+
+    # Attendee list: owner sees u1's confirmed booking; regular user gets 403; other organizer gets 404
+    att = await client.get(f"/api/events/{eid}/bookings", headers=org["headers"])
+    assert att.status_code == 200
+    assert len(att.json()) == 1
+    assert att.json()[0]["attendee_name"] == "Attendee One"
+    assert att.json()[0]["seat_count"] == 3
+    assert att.json()[0]["status"] == "CONFIRMED"
+    assert (await client.get(f"/api/events/{eid}/bookings", headers=u1["headers"])).status_code == 403
+    assert (await client.get(f"/api/events/{eid}/bookings", headers=other_org["headers"])).status_code == 404
+
+    # Other org cannot cancel; user cannot cancel
+    assert (await client.post(f"/api/events/{eid}/cancel", headers=u1["headers"])).status_code == 403
+    assert (await client.post(f"/api/events/{eid}/cancel", headers=other_org["headers"])).status_code == 404
+
+    # Owning organizer cancels event -> active holds released, confirmed booking untouched
+    cancelled = await client.post(f"/api/events/{eid}/cancel", headers=org["headers"])
+    assert cancelled.status_code == 200
+    body = cancelled.json()
+    assert body["status"] == "CANCELLED"
+    assert body["active_held_seats"] == 0
+    assert body["confirmed_booked_seats"] == 3
+    assert body["available_seats"] == 7
+
+    # u2's hold was cancelled and cannot be confirmed
+    h2_now = (await client.get(f"/api/holds/{h2['hold_id']}", headers=u2["headers"])).json()
+    assert h2_now["status"] == "CANCELLED"
+    assert (
+        await client.post(f"/api/holds/{h2['hold_id']}/confirm", headers={**u2["headers"], "Idempotency-Key": "ev-c2"})
+    ).status_code == 409
+
+    # New holds, edits, and duplicate cancels are blocked
+    r_hold = await client.post("/api/holds", json={"event_id": eid, "seat_count": 1}, headers=u2["headers"])
+    assert r_hold.status_code == 409 and r_hold.json()["code"] == "EVENT_CANCELLED"
+    assert (await client.put(f"/api/events/{eid}", json={"venue": "New"}, headers=org["headers"])).status_code == 409
+    assert (await client.post(f"/api/events/{eid}/cancel", headers=org["headers"])).status_code == 409
+
+    # Excluded from available_only listings
+    avail_list = (await client.get("/api/events", params={"available_only": True}, headers=u1["headers"])).json()
+    assert eid not in [e["id"] for e in avail_list]
+
+    # Confirmed booking remains confirmed until user cancels it
+    mine = (await client.get("/api/my-bookings", headers=u1["headers"])).json()
+    assert any(b["booking_id"] == b1["booking_id"] and b["status"] == "CONFIRMED" for b in mine["bookings"])
+    assert (await client.post(f"/api/bookings/{b1['booking_id']}/cancel", headers=u1["headers"])).status_code == 200
+    assert db_state(uuid.UUID(eid))["available_seats"] == 10
 
 
 async def test_capacity_cannot_drop_below_allocated(client):

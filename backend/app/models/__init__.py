@@ -52,6 +52,7 @@ class Event(Base):
         CheckConstraint("capacity > 0", name="ck_events_capacity_positive"),
         CheckConstraint("available_seats >= 0", name="ck_events_available_nonneg"),
         CheckConstraint("available_seats <= capacity", name="ck_events_available_le_capacity"),
+        CheckConstraint("status IN ('ACTIVE','CANCELLED')", name="ck_events_status"),
         Index("ix_events_event_date", "event_date"),
         Index("ix_events_organizer_id", "organizer_id"),
     )
@@ -64,6 +65,7 @@ class Event(Base):
     event_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     capacity: Mapped[int] = mapped_column(Integer, nullable=False)
     available_seats: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="ACTIVE")
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()
 
