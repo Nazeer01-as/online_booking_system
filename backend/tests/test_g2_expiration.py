@@ -3,9 +3,6 @@ import asyncio
 import time
 import uuid
 
-import pytest
-
-from app.config import get_settings
 from app.database import SessionLocal
 from app.workers.expiry import run_expiry_cycle, start_scheduler
 from tests.conftest import (

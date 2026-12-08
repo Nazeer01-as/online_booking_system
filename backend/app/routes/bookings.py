@@ -1,5 +1,3 @@
-import uuid
-
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
