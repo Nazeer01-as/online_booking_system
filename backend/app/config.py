@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     max_seats_per_hold: int = Field(default=10, ge=1)
 
     cors_origins: str = "http://localhost:5173"
+    cors_origin_regex: str | None = None
 
     expiry_interval_seconds: int = Field(default=10, ge=1)
     enable_scheduler: bool = True
@@ -35,6 +36,14 @@ class Settings(BaseSettings):
         if v.startswith("postgresql://"):
             v = "postgresql+psycopg://" + v[len("postgresql://"):]
         return v
+
+    @field_validator("cors_origin_regex")
+    @classmethod
+    def _empty_regex_to_none(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
 
     @property
     def cors_origin_list(self) -> list[str]:
