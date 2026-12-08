@@ -63,7 +63,7 @@ Interactive docs at `/docs`. All endpoints except register/login/health require 
 
 | Method & path | Role | Notes |
 |---|---|---|
-| `POST /api/auth/register` · `POST /api/auth/login` · `GET /api/auth/me` | public / any | register → 201 |
+| `POST /api/auth/register` · `POST /api/auth/login` · `POST /api/auth/admin/login` · `GET /api/auth/me` | public / any | register → 201; admin/login requires `ORGANIZER` |
 | `POST /api/events` | organizer | 201 |
 | `GET /api/events` | any | `search`, `available_only`, `upcoming_only`, `mine`, `limit`, `offset` |
 | `GET /api/events/{id}` · `GET /api/events/{id}/availability` | any | availability returns counter + live held/booked sums |

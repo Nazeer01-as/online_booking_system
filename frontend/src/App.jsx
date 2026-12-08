@@ -10,8 +10,9 @@ import Organizer from "./pages/Organizer.jsx";
 export default function App() {
   return (
     <Routes>
-      <Route path="/login" element={<AuthPage mode="login" />} />
-      <Route path="/register" element={<AuthPage mode="register" />} />
+      <Route path="/login" element={<AuthPage mode="login" portal="user" />} />
+      <Route path="/admin/login" element={<AuthPage mode="login" portal="admin" />} />
+      <Route path="/register" element={<AuthPage mode="register" portal="user" />} />
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/events" element={<Events />} />
@@ -19,6 +20,7 @@ export default function App() {
         <Route path="/my-bookings" element={<MyBookings />} />
       </Route>
       <Route element={<ProtectedRoute role="ORGANIZER" />}>
+        <Route path="/admin" element={<Organizer />} />
         <Route path="/organizer" element={<Organizer />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

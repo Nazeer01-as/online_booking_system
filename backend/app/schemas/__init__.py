@@ -28,6 +28,7 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+    portal: Literal["USER", "ADMIN"] | None = None
 
 
 class UserOut(BaseModel):

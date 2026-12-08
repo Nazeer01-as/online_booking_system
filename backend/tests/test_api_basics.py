@@ -27,6 +27,24 @@ async def test_register_login_me_and_password_hashing(client):
     assert me.status_code == 200 and me.json()["email"] == email
 
 
+async def test_separate_user_and_admin_login_portals(client):
+    u = make_user("USER")
+    org = make_user("ORGANIZER")
+
+    # User login portal allows USER and rejects ORGANIZER
+    ok_u = await client.post("/api/auth/login", json={"email": u["email"], "password": "password123", "portal": "USER"})
+    assert ok_u.status_code == 200
+    bad_org_on_user = await client.post("/api/auth/login", json={"email": org["email"], "password": "password123", "portal": "USER"})
+    assert bad_org_on_user.status_code == 403 and bad_org_on_user.json()["code"] == "USER_PORTAL_ONLY"
+
+    # Admin login endpoint allows ORGANIZER and rejects USER
+    ok_org = await client.post("/api/auth/admin/login", json={"email": org["email"], "password": "password123"})
+    assert ok_org.status_code == 200 and ok_org.json()["user"]["role"] == "ORGANIZER"
+    bad_u_on_admin = await client.post("/api/auth/admin/login", json={"email": u["email"], "password": "password123"})
+    assert bad_u_on_admin.status_code == 403 and bad_u_on_admin.json()["code"] == "ADMIN_REQUIRED"
+    assert (await client.post("/api/auth/admin/login", json={"email": org["email"], "password": "wrong"})).status_code == 401
+
+
 async def test_registration_validation(client):
     bad = [
         {"name": "A", "email": "not-an-email", "password": "longenough1"},

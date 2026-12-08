@@ -4,21 +4,22 @@ import { useAuth } from "../context/AuthContext.jsx";
 export function Navbar() {
   const { user, logout } = useAuth();
   const nav = useNavigate();
+  const isAdmin = user?.role === "ORGANIZER";
   const link = ({ isActive }) =>
     `rounded-md px-3 py-2 text-sm font-medium ${isActive ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:text-slate-900"}`;
   return (
     <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2">
-        <Link to="/" className="mr-4 text-lg font-bold text-indigo-600">SeatSure</Link>
+        <Link to={isAdmin ? "/admin" : "/"} className="mr-4 text-lg font-bold text-indigo-600">SeatSure</Link>
         <nav className="flex flex-1 flex-wrap items-center gap-1 max-sm:order-last max-sm:basis-full">
+          {isAdmin && <NavLink to="/admin" className={link}>Admin</NavLink>}
           <NavLink to="/" end className={link}>Dashboard</NavLink>
           <NavLink to="/events" className={link}>Browse</NavLink>
           <NavLink to="/my-bookings" className={link}>My bookings</NavLink>
-          {user?.role === "ORGANIZER" && <NavLink to="/organizer" className={link}>Organizer</NavLink>}
         </nav>
-        <span className="hidden text-sm text-slate-500 sm:inline">{user?.name} · {user?.role.toLowerCase()}</span>
+        <span className="hidden text-sm text-slate-500 sm:inline">{user?.name} · {isAdmin ? "admin" : "user"}</span>
         <button
-          onClick={() => { logout(); nav("/login"); }}
+          onClick={() => { logout(); nav(isAdmin ? "/admin/login" : "/login"); }}
           className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 max-sm:ml-auto"
         >
           Sign out

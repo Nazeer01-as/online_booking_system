@@ -240,7 +240,7 @@ export default function Organizer() {
   }
 
   return (
-    <Page title="Organizer dashboard" subtitle="Create events and monitor live inventory">
+    <Page title="Admin · Event Management" subtitle="Create, edit, cancel events, view attendees, and monitor live inventory">
       <Alert>{loadErr}</Alert>
       <Alert>{err}</Alert>
       <Alert kind="success">{msg}</Alert>

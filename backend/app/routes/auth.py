@@ -23,6 +23,12 @@ def login(request: Request, data: LoginIn, db: Session = Depends(get_db)):
     return auth_service.login(db, data)
 
 
+@router.post("/admin/login", response_model=TokenOut)
+@limiter.limit(AUTH_LIMIT)
+def admin_login(request: Request, data: LoginIn, db: Session = Depends(get_db)):
+    return auth_service.login(db, data.model_copy(update={"portal": "ADMIN"}))
+
+
 @router.get("/me", response_model=UserOut)
 def me(user: CurrentUser = Depends(get_current_user)):
     return {"id": user.id, "name": user.name, "email": user.email, "role": user.role}

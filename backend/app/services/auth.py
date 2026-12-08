@@ -49,6 +49,18 @@ def login(db: Session, data: LoginIn) -> dict:
     ok = verify_password(data.password, user.password_hash if user else None)
     if not user or not ok:
         raise AppError(401, "INVALID_CREDENTIALS", "Invalid email or password")
+    if data.portal == "ADMIN" and user.role != "ORGANIZER":
+        raise AppError(
+            403,
+            "ADMIN_REQUIRED",
+            "Admin / Organizer account required. Please sign in on the User Login page.",
+        )
+    if data.portal == "USER" and user.role != "USER":
+        raise AppError(
+            403,
+            "USER_PORTAL_ONLY",
+            "Admin / Organizer accounts must sign in on the Admin Login page.",
+        )
     return {
         "access_token": create_access_token(user.id),
         "token_type": "bearer",

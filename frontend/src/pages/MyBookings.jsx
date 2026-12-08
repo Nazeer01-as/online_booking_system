@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, apiError } from "../services/api.js";
 import HoldPanel from "../components/HoldPanel.jsx";
 import { Alert, Badge, Button, Card, Page, Spinner } from "../components/ui.jsx";
@@ -50,7 +51,7 @@ export default function MyBookings() {
       <Section title="Active holds" count={activeHolds.length}>
         {activeHolds.map((h) => (
           <Card key={h.hold_id}>
-            <h3 className="mb-2 font-semibold">{h.event_name}</h3>
+            <Link to={`/events/${h.event_id}`} className="mb-2 block font-semibold text-indigo-700 hover:underline">{h.event_name}</Link>
             <HoldPanel hold={h} onDone={(r) => { setMsg(r.type === "confirmed" ? "Booking confirmed!" : "Hold cancelled."); load(); }} onExpired={load} />
             <div className="mt-3"><Row label="Hold ID" value={h.hold_id} /><Row label="Expires" value={fmtDate(h.expires_at)} /></div>
           </Card>
@@ -60,7 +61,10 @@ export default function MyBookings() {
       <Section title="Confirmed bookings" count={confirmed.length}>
         {confirmed.map((b) => (
           <Card key={b.booking_id}>
-            <div className="mb-2 flex items-center justify-between"><h3 className="font-semibold">{b.event_name}</h3><Badge status={b.status} /></div>
+            <div className="mb-2 flex items-center justify-between">
+              <Link to={`/events/${b.event_id}`} className="font-semibold text-indigo-700 hover:underline">{b.event_name}</Link>
+              <Badge status={b.status} />
+            </div>
             <Row label="Seats" value={b.seat_count} /><Row label="Booking ID" value={b.booking_id} /><Row label="Booked" value={fmtDate(b.created_at)} />
             <Button variant="danger" className="mt-3" disabled={busyId === b.booking_id} onClick={() => cancelBooking(b.booking_id)}>Cancel booking</Button>
           </Card>

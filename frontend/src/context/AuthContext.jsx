@@ -32,6 +32,7 @@ export function AuthProvider({ children }) {
       loading,
       logout,
       login: (b) => authenticate(api.login, b),
+      adminLogin: (b) => authenticate(api.adminLogin, b),
       register: (b) => authenticate(api.register, b),
     }),
     [user, loading, logout, authenticate]

@@ -102,15 +102,14 @@ with sync_playwright() as p:
     pg.screenshot(path=f"{SHOTS}/5_expired.png")
     print("OK expiry: UI notified, seats back to 10")
 
-    # 8. organizer view (mobile viewport) + reconciliation badge
+    # 8. admin/organizer view (mobile viewport) + reconciliation badge
     octx = br.new_context(viewport={"width": 390, "height": 844})
     op = octx.new_page()
     op.on("response", lambda r: r.status >= 400 and bad.append(f"[organizer] {r.status} {r.request.method} {r.url}"))
     op.on("console", lambda m: m.type == "error" and errors.append(m.text))
-    op.goto(f"{WEB}/login")
+    op.goto(f"{WEB}/admin/login")
     op.get_by_label("Email").fill(f"org-{suffix}@e2e.dev"); op.get_by_label("Password").fill("password123")
-    op.get_by_role("button", name="Sign in").click()
-    op.get_by_role("link", name="Organizer").click()
+    op.get_by_role("button", name="Sign in as Admin").click()
     expect(op.get_by_text("Inventory consistent").first).to_be_visible(timeout=15_000)
     op.screenshot(path=f"{SHOTS}/6_organizer_mobile.png", full_page=True)
     print("OK organizer dashboard (mobile) shows inventory consistent")

@@ -45,6 +45,7 @@ export function apiError(err) {
 export const api = {
   register: (b) => http.post("/api/auth/register", b).then((r) => r.data),
   login: (b) => http.post("/api/auth/login", b).then((r) => r.data),
+  adminLogin: (b) => http.post("/api/auth/admin/login", b).then((r) => r.data),
   me: () => http.get("/api/auth/me").then((r) => r.data),
 
   summary: () => http.get("/api/dashboard/summary").then((r) => r.data),
