@@ -70,7 +70,7 @@ export default function MyBookings() {
               </div>
             </div>
             <p className="mb-2 text-xs text-slate-500">{b.venue} · {fmtDate(b.event_date)}</p>
-            <Row label="Seats" value={b.seat_count} /><Row label="Booking ID" value={b.booking_id} /><Row label="Booked" value={fmtDate(b.created_at)} />
+            <Row label="Seats" value={b.seat_count} /><Row label="Booking ID" value={b.booking_number ?? b.booking_id} /><Row label="Booked" value={fmtDate(b.created_at)} />
             <Button variant="danger" className="mt-3" disabled={busyId === b.booking_id} onClick={() => cancelBooking(b.booking_id)}>Cancel booking</Button>
           </Card>
         ))}
@@ -91,7 +91,7 @@ export default function MyBookings() {
           <Card key={b.booking_id}>
             <div className="mb-1 flex items-center justify-between gap-2"><h3 className="font-semibold">{b.event_name}</h3><Badge status={b.status} /></div>
             <p className="mb-2 text-xs text-slate-500">{b.venue} · {fmtDate(b.event_date)}</p>
-            <Row label="Booking" value={b.booking_id} /><Row label="Seats" value={b.seat_count} /><Row label="Booked" value={fmtDate(b.created_at)} />
+            <Row label="Booking ID" value={b.booking_number ?? b.booking_id} /><Row label="Seats" value={b.seat_count} /><Row label="Booked" value={fmtDate(b.created_at)} />
           </Card>
         ))}
         {cancelledHolds.map((h) => (

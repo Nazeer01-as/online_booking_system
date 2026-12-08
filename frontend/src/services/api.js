@@ -69,4 +69,5 @@ export const api = {
 
   reconciliation: () => http.get("/api/admin/reconciliation").then((r) => r.data),
   reconcile: (id) => http.post(`/api/admin/reconciliation/${id}`).then((r) => r.data),
+  adminBookings: (params) => http.get("/api/admin/bookings", { params }).then((r) => r.data),
 };

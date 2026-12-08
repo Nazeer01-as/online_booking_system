@@ -20,7 +20,7 @@ def my_bookings(user: CurrentUser = Depends(get_current_user), db: Session = Dep
 
 @router.get("/bookings/{booking_id}", response_model=BookingOut)
 def get_booking(
-    booking_id: uuid.UUID,
+    booking_id: str,
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -31,7 +31,7 @@ def get_booking(
 @limiter.limit(BOOKING_LIMIT)
 def cancel_booking(
     request: Request,
-    booking_id: uuid.UUID,
+    booking_id: str,
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

@@ -188,7 +188,9 @@ function EventRow({ ev, recon, onChanged, setMsg, setErr }) {
               const q = attFilter.trim().toLowerCase();
               const filtered = q
                 ? attendees.filter((b) =>
-                    b.attendee_name.toLowerCase().includes(q) || b.attendee_email.toLowerCase().includes(q)
+                    String(b.booking_number ?? "").includes(q.replace(/^#/, ""))
+                    || b.attendee_name.toLowerCase().includes(q)
+                    || b.attendee_email.toLowerCase().includes(q)
                   )
                 : attendees;
               return filtered.length === 0 ? (
@@ -198,6 +200,7 @@ function EventRow({ ev, recon, onChanged, setMsg, setErr }) {
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 text-slate-500">
+                        <th className="py-1 pr-3">Booking ID</th>
                         <th className="py-1 pr-3">Name</th>
                         <th className="py-1 pr-3">Email</th>
                         <th className="py-1 pr-3">Seats</th>
@@ -208,6 +211,7 @@ function EventRow({ ev, recon, onChanged, setMsg, setErr }) {
                     <tbody>
                       {filtered.map((b) => (
                         <tr key={b.booking_id} className="border-b border-slate-100 last:border-0">
+                          <td className="py-1.5 pr-3 font-mono font-semibold text-slate-800">{b.booking_number ?? b.booking_id}</td>
                           <td className="py-1.5 pr-3 font-medium">{b.attendee_name}</td>
                           <td className="py-1.5 pr-3 text-slate-600">{b.attendee_email}</td>
                           <td className="py-1.5 pr-3">{b.seat_count}</td>
@@ -226,14 +230,114 @@ function EventRow({ ev, recon, onChanged, setMsg, setErr }) {
   );
 }
 
+function UserBookingsPanel({ bookings, loading, search, setSearch, statusFilter, setStatusFilter, onRefresh }) {
+  const confirmedSeats = (bookings || [])
+    .filter((b) => b.status === "CONFIRMED")
+    .reduce((acc, b) => acc + b.seat_count, 0);
+
+  return (
+    <Card>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">User bookings</h2>
+          <p className="text-xs text-slate-500">
+            {bookings ? `${bookings.length} booking${bookings.length === 1 ? "" : "s"} · ${confirmedSeats} confirmed seat${confirmedSeats === 1 ? "" : "s"}` : "Loading…"}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search Booking ID, user, email, event…"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+          />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+          >
+            <option value="">All statuses</option>
+            <option value="CONFIRMED">Confirmed</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+          <Button variant="ghost" onClick={onRefresh} disabled={loading}>
+            {loading ? "Refreshing…" : "Refresh"}
+          </Button>
+        </div>
+      </div>
+      {loading && !bookings ? <Spinner /> : !bookings || bookings.length === 0 ? (
+        <p className="py-6 text-center text-sm text-slate-500">No user bookings match your filters.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-xs text-slate-500">
+                <th className="py-2 pr-3">Booking ID</th>
+                <th className="py-2 pr-3">User</th>
+                <th className="py-2 pr-3">Event</th>
+                <th className="py-2 pr-3">Seats</th>
+                <th className="py-2 pr-3">Status</th>
+                <th className="py-2">Booked at</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bookings.map((b) => (
+                <tr key={b.booking_id} className="border-b border-slate-100 last:border-0">
+                  <td className="py-2 pr-3 font-mono font-semibold text-slate-900">{b.booking_number ?? b.booking_id}</td>
+                  <td className="py-2 pr-3">
+                    <div className="font-medium text-slate-900">{b.attendee_name}</div>
+                    <div className="text-xs text-slate-500">{b.attendee_email}</div>
+                  </td>
+                  <td className="py-2 pr-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Link to={`/events/${b.event_id}`} className="font-medium text-indigo-700 hover:underline">{b.event_name}</Link>
+                      {b.event_status === "CANCELLED" && <Badge status="CANCELLED" />}
+                    </div>
+                    <div className="text-xs text-slate-500">{b.venue} · {fmtDate(b.event_date)}</div>
+                  </td>
+                  <td className="py-2 pr-3 font-semibold">{b.seat_count}</td>
+                  <td className="py-2 pr-3"><Badge status={b.status} /></td>
+                  <td className="py-2 text-xs text-slate-500">{fmtDate(b.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default function Organizer() {
+  const [tab, setTab] = useState("events");
   const [events, setEvents] = useState(null);
   const [recon, setRecon] = useState({});
+  const [bookings, setBookings] = useState(null);
+  const [bookingSearch, setBookingSearch] = useState("");
+  const [bookingStatus, setBookingStatus] = useState("");
+  const [bookingsLoading, setBookingsLoading] = useState(false);
   const [form, setForm] = useState(blank);
   const [loadErr, setLoadErr] = useState("");
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const loadBookings = useCallback(async () => {
+    setBookingsLoading(true);
+    try {
+      const data = await api.adminBookings({
+        search: bookingSearch || undefined,
+        status: bookingStatus || undefined,
+        limit: 500,
+      });
+      setBookings(data);
+      setLoadErr("");
+    } catch (e) {
+      setLoadErr(apiError(e).message);
+    } finally {
+      setBookingsLoading(false);
+    }
+  }, [bookingSearch, bookingStatus]);
 
   const load = useCallback(async () => {
     try {
@@ -244,6 +348,10 @@ export default function Organizer() {
     } catch (e) { setLoadErr(apiError(e).message); }
   }, []);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
+  useEffect(() => {
+    const t = setTimeout(() => { loadBookings(); }, 200);
+    return () => clearTimeout(t);
+  }, [loadBookings]);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
@@ -263,30 +371,59 @@ export default function Organizer() {
   }
 
   return (
-    <Page title="Admin · Event Management" subtitle="Create, edit, cancel events, view attendees, and monitor live inventory">
+    <Page title="Admin · Event Management" subtitle="Create, edit, cancel events, view user bookings, and monitor live inventory">
       <Alert>{loadErr}</Alert>
       <Alert>{err}</Alert>
       <Alert kind="success">{msg}</Alert>
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="h-fit">
-          <h2 className="mb-3 font-semibold">Create event</h2>
-          <form onSubmit={create} className="space-y-3" noValidate>
-            <Field label="Event name" value={form.event_name} onChange={set("event_name")} />
-            <Field label="Venue" value={form.venue} onChange={set("venue")} />
-            <Field label="Date & time" type="datetime-local" value={form.event_date} onChange={set("event_date")} />
-            <Field label="Capacity" type="number" min="1" value={form.capacity} onChange={set("capacity")} />
-            <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Description</span>
-              <textarea rows="3" value={form.description} onChange={set("description")} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
-            </label>
-            <Button type="submit" disabled={busy} className="w-full">{busy ? "Creating…" : "Create event"}</Button>
-          </form>
-        </Card>
-        <div className="space-y-4 lg:col-span-2">
-          <h2 className="font-semibold">Your events</h2>
-          {!events ? <Spinner /> : events.length === 0 ? <p className="text-sm text-slate-500">No events yet.</p>
-            : events.map((ev) => <EventRow key={ev.id} ev={ev} recon={recon[ev.id]} onChanged={load} setMsg={setMsg} setErr={setErr} />)}
-        </div>
+      <div className="mb-6 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setTab("events")}
+          className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${tab === "events" ? "bg-indigo-600 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}
+        >
+          Events {events ? `(${events.length})` : ""}
+        </button>
+        <button
+          type="button"
+          onClick={() => { setTab("bookings"); loadBookings(); }}
+          className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${tab === "bookings" ? "bg-indigo-600 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}
+        >
+          User Bookings {bookings ? `(${bookings.length})` : ""}
+        </button>
       </div>
+
+      {tab === "bookings" ? (
+        <UserBookingsPanel
+          bookings={bookings}
+          loading={bookingsLoading}
+          search={bookingSearch}
+          setSearch={setBookingSearch}
+          statusFilter={bookingStatus}
+          setStatusFilter={setBookingStatus}
+          onRefresh={loadBookings}
+        />
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Card className="h-fit">
+            <h2 className="mb-3 font-semibold">Create event</h2>
+            <form onSubmit={create} className="space-y-3" noValidate>
+              <Field label="Event name" value={form.event_name} onChange={set("event_name")} />
+              <Field label="Venue" value={form.venue} onChange={set("venue")} />
+              <Field label="Date & time" type="datetime-local" value={form.event_date} onChange={set("event_date")} />
+              <Field label="Capacity" type="number" min="1" value={form.capacity} onChange={set("capacity")} />
+              <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700">Description</span>
+                <textarea rows="3" value={form.description} onChange={set("description")} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
+              </label>
+              <Button type="submit" disabled={busy} className="w-full">{busy ? "Creating…" : "Create event"}</Button>
+            </form>
+          </Card>
+          <div className="space-y-4 lg:col-span-2">
+            <h2 className="font-semibold">Your events</h2>
+            {!events ? <Spinner /> : events.length === 0 ? <p className="text-sm text-slate-500">No events yet.</p>
+              : events.map((ev) => <EventRow key={ev.id} ev={ev} recon={recon[ev.id]} onChanged={() => { load(); loadBookings(); }} setMsg={setMsg} setErr={setErr} />)}
+          </div>
+        </div>
+      )}
     </Page>
   );
 }

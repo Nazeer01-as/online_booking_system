@@ -92,6 +92,11 @@ def get_event(db: Session, event_id: uuid.UUID) -> dict:
     return _event_dict(row)
 
 
+def _ilike_pattern(q: str) -> str:
+    escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 def list_events(
     db: Session,
     *,
@@ -106,8 +111,7 @@ def list_events(
     stmt = _event_select()
     conds = []
     if search and (q := search.strip()):
-        escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        like = f"%{escaped}%"
+        like = _ilike_pattern(q)
         conds.append(
             Event.event_name.ilike(like, escape="\\")
             | Event.venue.ilike(like, escape="\\")
@@ -236,6 +240,7 @@ def event_bookings(
     rows = db.execute(
         select(
             Booking.id.label("booking_id"),
+            Booking.booking_number,
             Booking.user_id,
             User.name.label("attendee_name"),
             User.email.label("attendee_email"),
@@ -245,6 +250,61 @@ def event_bookings(
         )
         .join(User, User.id == Booking.user_id)
         .where(Booking.event_id == event_id)
+        .order_by(Booking.created_at.desc(), Booking.id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    db.rollback()
+    return [dict(r._mapping) for r in rows]
+
+
+def admin_bookings(
+    db: Session,
+    user: CurrentUser,
+    *,
+    search: str | None = None,
+    status: str | None = None,
+    event_id: uuid.UUID | None = None,
+    limit: int = 200,
+    offset: int = 0,
+) -> list[dict]:
+    """List user bookings across all events owned by the current organizer/admin."""
+    conds = [Event.organizer_id == user.id]
+    if event_id is not None:
+        conds.append(Event.id == event_id)
+    if status in ("CONFIRMED", "CANCELLED"):
+        conds.append(Booking.status == status)
+    if search and (q := search.strip()):
+        like = _ilike_pattern(q)
+        search_cond = (
+            User.name.ilike(like, escape="\\")
+            | User.email.ilike(like, escape="\\")
+            | Event.event_name.ilike(like, escape="\\")
+        )
+        num_q = q.lstrip("#")
+        if num_q.isdigit() and int(num_q) <= 2**63 - 1:
+            search_cond = search_cond | (Booking.booking_number == int(num_q))
+        conds.append(search_cond)
+
+    rows = db.execute(
+        select(
+            Booking.id.label("booking_id"),
+            Booking.booking_number,
+            Booking.user_id,
+            User.name.label("attendee_name"),
+            User.email.label("attendee_email"),
+            Booking.event_id,
+            Event.event_name,
+            Event.event_date,
+            Event.venue,
+            Event.status.label("event_status"),
+            Booking.seat_count,
+            Booking.status,
+            Booking.created_at,
+        )
+        .join(User, User.id == Booking.user_id)
+        .join(Event, Event.id == Booking.event_id)
+        .where(and_(*conds))
         .order_by(Booking.created_at.desc(), Booking.id)
         .limit(limit)
         .offset(offset)

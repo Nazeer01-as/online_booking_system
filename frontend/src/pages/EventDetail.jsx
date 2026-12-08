@@ -76,7 +76,11 @@ export default function EventDetail() {
   function onDone(r) {
     setHold(null);
     setErr("");
-    setOk(r.type === "confirmed" ? "Booking confirmed! See it under My bookings." : "Hold cancelled and seats released.");
+    setOk(
+      r.type === "confirmed"
+        ? `Booking confirmed${r.booking?.booking_number ? ` (ID ${r.booking.booking_number})` : ""}! See it under My bookings.`
+        : "Hold cancelled and seats released."
+    );
     refresh();
   }
   function onExpired() {

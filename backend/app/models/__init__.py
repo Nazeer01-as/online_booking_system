@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -83,6 +84,12 @@ class Hold(Base):
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
+    booking_number: Mapped[int] = mapped_column(
+        BigInteger,
+        server_default=text("nextval('bookings_booking_number_seq')"),
+        unique=True,
+        nullable=False,
+    )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id"), nullable=False)
     seat_count: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -103,6 +110,12 @@ class Booking(Base):
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
+    booking_number: Mapped[int] = mapped_column(
+        BigInteger,
+        server_default=text("nextval('bookings_booking_number_seq')"),
+        unique=True,
+        nullable=False,
+    )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id"), nullable=False)
     hold_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("holds.id"), nullable=False)
@@ -120,6 +133,12 @@ class IdempotencyRecord(Base):
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
+    booking_number: Mapped[int] = mapped_column(
+        BigInteger,
+        server_default=text("nextval('bookings_booking_number_seq')"),
+        unique=True,
+        nullable=False,
+    )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
     request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)

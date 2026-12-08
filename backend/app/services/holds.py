@@ -161,6 +161,7 @@ def booking_view(db: Session, booking_id: uuid.UUID) -> dict:
     row = db.execute(
         select(
             Booking.id.label("booking_id"),
+            Booking.booking_number,
             Booking.hold_id,
             Booking.event_id,
             Event.event_name,

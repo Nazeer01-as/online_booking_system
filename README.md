@@ -76,6 +76,7 @@ Interactive docs at `/docs`. All endpoints except register/login/health require 
 | `POST /api/holds/{id}/confirm` | owner | **requires `Idempotency-Key`**; 201 first time, 200 + `Idempotent-Replay: true` on replay; 409 expired / key reused with a different request |
 | `GET /api/my-bookings` · `GET /api/bookings/{id}` · `POST /api/bookings/{id}/cancel` | owner | |
 | `GET /api/dashboard/summary` | any | dashboard counters |
+| `GET /api/admin/bookings` | owning organizer | all user bookings across organizer's events (`search`, `status`, `event_id`) |
 | `GET /api/admin/reconciliation` · `POST /api/admin/reconciliation/{event_id}` | owning organizer | report (read-only) / explicit repair |
 | `GET /health` | public | DB connectivity |
 

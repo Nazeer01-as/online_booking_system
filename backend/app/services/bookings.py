@@ -13,21 +13,33 @@ from app.utils.errors import AppError, not_found
 log = logging.getLogger("bookings")
 
 
-def get_booking(db: Session, user: CurrentUser, booking_id: uuid.UUID) -> dict:
-    owned = db.execute(
-        select(Booking.id).where(Booking.id == booking_id, Booking.user_id == user.id)
-    ).first()
+def _booking_where(booking_ref: str, user_id: uuid.UUID):
+    ref = booking_ref.strip()
+    if ref.isdigit():
+        num = int(ref)
+        if num <= 0 or num > 2**63 - 1:
+            raise AppError(422, "VALIDATION_ERROR", "Invalid booking id")
+        return (Booking.booking_number == num) & (Booking.user_id == user_id)
+    try:
+        bid = uuid.UUID(ref)
+    except ValueError:
+        raise AppError(422, "VALIDATION_ERROR", "Invalid booking id") from None
+    return (Booking.id == bid) & (Booking.user_id == user_id)
+
+
+def get_booking(db: Session, user: CurrentUser, booking_ref: str) -> dict:
+    owned = db.execute(select(Booking.id).where(_booking_where(booking_ref, user.id))).first()
     if owned is None:
         raise not_found("Booking")
-    out = booking_view(db, booking_id)
+    out = booking_view(db, owned.id)
     db.rollback()
     return out
 
 
-def cancel_booking(db: Session, user: CurrentUser, booking_id: uuid.UUID) -> dict:
+def cancel_booking(db: Session, user: CurrentUser, booking_ref: str) -> dict:
     peek = db.execute(
-        select(Booking.event_id, Booking.hold_id).where(
-            Booking.id == booking_id, Booking.user_id == user.id
+        select(Booking.id, Booking.event_id, Booking.hold_id).where(
+            _booking_where(booking_ref, user.id)
         )
     ).first()
     db.rollback()
@@ -39,7 +51,7 @@ def cancel_booking(db: Session, user: CurrentUser, booking_id: uuid.UUID) -> dic
         db.execute(select(Hold.id).where(Hold.id == peek.hold_id).with_for_update())  # lock 2
         cur = db.execute(
             select(Booking.status)
-            .where(Booking.id == booking_id, Booking.user_id == user.id)
+            .where(Booking.id == peek.id, Booking.user_id == user.id)
             .with_for_update()  # lock 3
         ).first()
         if cur is None:
@@ -47,7 +59,7 @@ def cancel_booking(db: Session, user: CurrentUser, booking_id: uuid.UUID) -> dic
         moved = db.execute(
             update(Booking)
             .where(
-                Booking.id == booking_id, Booking.user_id == user.id, Booking.status == "CONFIRMED"
+                Booking.id == peek.id, Booking.user_id == user.id, Booking.status == "CONFIRMED"
             )
             .values(status="CANCELLED", updated_at=func.now())
             .returning(Booking.seat_count)
@@ -56,8 +68,8 @@ def cancel_booking(db: Session, user: CurrentUser, booking_id: uuid.UUID) -> dic
         if moved is None:
             raise AppError(409, "BOOKING_NOT_CANCELLABLE", f"Booking is already {cur.status.lower()}")
         inventory.restore_seats(db, peek.event_id, moved.seat_count)
-        out = booking_view(db, booking_id)
-    log.info("booking cancelled", extra={"booking_id": str(booking_id), "seats": moved.seat_count})
+        out = booking_view(db, peek.id)
+    log.info("booking cancelled", extra={"booking_id": str(peek.id), "seats": moved.seat_count})
     return out
 
 
@@ -87,6 +99,7 @@ def my_bookings(db: Session, user: CurrentUser) -> dict:
     bookings = db.execute(
         select(
             Booking.id.label("booking_id"),
+            Booking.booking_number,
             Booking.hold_id,
             Booking.event_id,
             Event.event_name,

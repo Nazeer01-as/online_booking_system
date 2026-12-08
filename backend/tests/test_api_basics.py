@@ -191,15 +191,30 @@ async def test_event_cancel_and_attendees(client):
     # u2 holds 4 seats (still ACTIVE)
     h2 = (await client.post("/api/holds", json={"event_id": eid, "seat_count": 4}, headers=u2["headers"])).json()
 
-    # Attendee list: owner sees u1's confirmed booking; regular user gets 403; other organizer gets 404
+    # Attendee list: owner sees u1's confirmed booking with numeric booking_number; regular user gets 403; other organizer gets 404
     att = await client.get(f"/api/events/{eid}/bookings", headers=org["headers"])
     assert att.status_code == 200
     assert len(att.json()) == 1
+    assert isinstance(att.json()[0]["booking_number"], int) and att.json()[0]["booking_number"] >= 1001
+    assert att.json()[0]["booking_number"] == b1["booking_number"]
     assert att.json()[0]["attendee_name"] == "Attendee One"
     assert att.json()[0]["seat_count"] == 3
     assert att.json()[0]["status"] == "CONFIRMED"
     assert (await client.get(f"/api/events/{eid}/bookings", headers=u1["headers"])).status_code == 403
     assert (await client.get(f"/api/events/{eid}/bookings", headers=other_org["headers"])).status_code == 404
+
+    # Admin bookings endpoint lists user bookings across owner's events and supports numeric search
+    all_b = await client.get(
+        "/api/admin/bookings",
+        params={"search": str(b1["booking_number"]), "status": "CONFIRMED"},
+        headers=org["headers"],
+    )
+    assert all_b.status_code == 200
+    assert len(all_b.json()) == 1
+    assert all_b.json()[0]["booking_number"] == b1["booking_number"]
+    assert all_b.json()[0]["event_name"] == "Cancel Test"
+    assert (await client.get("/api/admin/bookings", headers=other_org["headers"])).json() == []
+    assert (await client.get("/api/admin/bookings", headers=u1["headers"])).status_code == 403
 
     # Other org cannot cancel; user cannot cancel
     assert (await client.post(f"/api/events/{eid}/cancel", headers=u1["headers"])).status_code == 403
@@ -231,14 +246,17 @@ async def test_event_cancel_and_attendees(client):
     avail_list = (await client.get("/api/events", params={"available_only": True}, headers=u1["headers"])).json()
     assert eid not in [e["id"] for e in avail_list]
 
-    # Confirmed booking remains confirmed until user cancels it, and exposes event_status='CANCELLED'
+    # Confirmed booking remains confirmed until user cancels it (by numeric booking_number too), and exposes event_status='CANCELLED'
     mine = (await client.get("/api/my-bookings", headers=u1["headers"])).json()
     matched = [b for b in mine["bookings"] if b["booking_id"] == b1["booking_id"]]
     assert len(matched) == 1
+    assert matched[0]["booking_number"] == b1["booking_number"]
     assert matched[0]["status"] == "CONFIRMED"
     assert matched[0]["event_status"] == "CANCELLED"
     assert matched[0]["venue"] == "Arena"
-    assert (await client.post(f"/api/bookings/{b1['booking_id']}/cancel", headers=u1["headers"])).status_code == 200
+    by_num = await client.get(f"/api/bookings/{b1['booking_number']}", headers=u1["headers"])
+    assert by_num.status_code == 200 and by_num.json()["booking_id"] == b1["booking_id"]
+    assert (await client.post(f"/api/bookings/{b1['booking_number']}/cancel", headers=u1["headers"])).status_code == 200
     assert db_state(uuid.UUID(eid))["available_seats"] == 10
 
 

@@ -120,12 +120,21 @@ class EventOut(BaseModel):
 
 class EventBookingOut(BaseModel):
     booking_id: uuid.UUID
+    booking_number: int
     user_id: uuid.UUID
     attendee_name: str
     attendee_email: str
     seat_count: int
     status: str
     created_at: datetime
+
+
+class AdminBookingOut(EventBookingOut):
+    event_id: uuid.UUID
+    event_name: str
+    event_date: datetime
+    venue: str
+    event_status: str
 
 
 class ConfigOut(BaseModel):
@@ -160,6 +169,7 @@ class HoldOut(BaseModel):
 
 class BookingOut(BaseModel):
     booking_id: uuid.UUID
+    booking_number: int
     hold_id: uuid.UUID
     event_id: uuid.UUID
     event_name: str
