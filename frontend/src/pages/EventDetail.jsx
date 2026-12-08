@@ -20,8 +20,15 @@ export default function EventDetail() {
 
   const refresh = useCallback(async () => {
     try {
-      setEv(await api.event(id));
+      const data = await api.event(id);
+      setEv(data);
       setLoadErr("");
+      if (data.status === "CANCELLED") {
+        setHold((prev) => {
+          if (prev) setErr("This event was cancelled and active holds were released.");
+          return null;
+        });
+      }
     } catch (e) {
       setLoadErr(apiError(e).message);
     }
@@ -39,18 +46,20 @@ export default function EventDetail() {
     }).catch(() => {});
   }, [id, refresh]);
 
-  // live availability
+  const cancelled = ev?.status === "CANCELLED";
+  const past = ev ? new Date(ev.event_date) < new Date() : false;
+
+  // live availability (stop polling once cancelled or past)
   useEffect(() => {
+    if (cancelled || past) return;
     const t = setInterval(refresh, 5000);
     return () => clearInterval(t);
-  }, [refresh]);
+  }, [refresh, cancelled, past]);
 
   if (!ev) return <Page title="Event"><Alert>{loadErr || err}</Alert>{!(loadErr || err) && <Spinner />}</Page>;
 
   const maxSeats = Math.max(1, Math.min(maxPerHold, ev.available_seats));
   const selectedSeats = Math.min(seats, maxSeats);
-  const cancelled = ev.status === "CANCELLED";
-  const past = new Date(ev.event_date) < new Date();
 
   async function placeHold() {
     setBusy(true); setErr(""); setOk("");

@@ -51,7 +51,8 @@ export default function MyBookings() {
       <Section title="Active holds" count={activeHolds.length}>
         {activeHolds.map((h) => (
           <Card key={h.hold_id}>
-            <Link to={`/events/${h.event_id}`} className="mb-2 block font-semibold text-indigo-700 hover:underline">{h.event_name}</Link>
+            <Link to={`/events/${h.event_id}`} className="mb-1 block font-semibold text-indigo-700 hover:underline">{h.event_name}</Link>
+            <p className="mb-2 text-xs text-slate-500">{h.venue} · {fmtDate(h.event_date)}</p>
             <HoldPanel hold={h} onDone={(r) => { setMsg(r.type === "confirmed" ? "Booking confirmed!" : "Hold cancelled."); load(); }} onExpired={load} />
             <div className="mt-3"><Row label="Hold ID" value={h.hold_id} /><Row label="Expires" value={fmtDate(h.expires_at)} /></div>
           </Card>
@@ -61,10 +62,14 @@ export default function MyBookings() {
       <Section title="Confirmed bookings" count={confirmed.length}>
         {confirmed.map((b) => (
           <Card key={b.booking_id}>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-1 flex items-center justify-between gap-2">
               <Link to={`/events/${b.event_id}`} className="font-semibold text-indigo-700 hover:underline">{b.event_name}</Link>
-              <Badge status={b.status} />
+              <div className="flex items-center gap-1.5">
+                {b.event_status === "CANCELLED" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">Event cancelled</span>}
+                <Badge status={b.status} />
+              </div>
             </div>
+            <p className="mb-2 text-xs text-slate-500">{b.venue} · {fmtDate(b.event_date)}</p>
             <Row label="Seats" value={b.seat_count} /><Row label="Booking ID" value={b.booking_id} /><Row label="Booked" value={fmtDate(b.created_at)} />
             <Button variant="danger" className="mt-3" disabled={busyId === b.booking_id} onClick={() => cancelBooking(b.booking_id)}>Cancel booking</Button>
           </Card>
@@ -74,7 +79,8 @@ export default function MyBookings() {
       <Section title="Expired reservations" count={expired.length}>
         {expired.map((h) => (
           <Card key={h.hold_id}>
-            <div className="mb-2 flex items-center justify-between"><h3 className="font-semibold">{h.event_name}</h3><Badge status={h.status} /></div>
+            <div className="mb-1 flex items-center justify-between gap-2"><h3 className="font-semibold">{h.event_name}</h3><Badge status={h.status} /></div>
+            <p className="mb-2 text-xs text-slate-500">{h.venue} · {fmtDate(h.event_date)}</p>
             <Row label="Seats" value={h.seat_count} /><Row label="Hold ID" value={h.hold_id} /><Row label="Expired at" value={fmtDate(h.expires_at)} />
           </Card>
         ))}
@@ -83,13 +89,15 @@ export default function MyBookings() {
       <Section title="Cancelled" count={cancelledBookings.length + cancelledHolds.length}>
         {cancelledBookings.map((b) => (
           <Card key={b.booking_id}>
-            <div className="mb-2 flex items-center justify-between"><h3 className="font-semibold">{b.event_name}</h3><Badge status={b.status} /></div>
+            <div className="mb-1 flex items-center justify-between gap-2"><h3 className="font-semibold">{b.event_name}</h3><Badge status={b.status} /></div>
+            <p className="mb-2 text-xs text-slate-500">{b.venue} · {fmtDate(b.event_date)}</p>
             <Row label="Booking" value={b.booking_id} /><Row label="Seats" value={b.seat_count} /><Row label="Booked" value={fmtDate(b.created_at)} />
           </Card>
         ))}
         {cancelledHolds.map((h) => (
           <Card key={h.hold_id}>
-            <div className="mb-2 flex items-center justify-between"><h3 className="font-semibold">{h.event_name}</h3><Badge status={h.status} /></div>
+            <div className="mb-1 flex items-center justify-between gap-2"><h3 className="font-semibold">{h.event_name}</h3><Badge status={h.status} /></div>
+            <p className="mb-2 text-xs text-slate-500">{h.venue} · {fmtDate(h.event_date)}</p>
             <Row label="Hold" value={h.hold_id} /><Row label="Seats" value={h.seat_count} /><Row label="Created" value={fmtDate(h.created_at)} />
           </Card>
         ))}

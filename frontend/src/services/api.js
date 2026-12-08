@@ -10,7 +10,7 @@ export const tokenStore = {
 
 const http = axios.create({
   baseURL: (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, ""),
-  timeout: 20000,
+  timeout: 45000,
 });
 
 http.interceptors.request.use((cfg) => {
@@ -56,7 +56,7 @@ export const api = {
   createEvent: (b) => http.post("/api/events", b).then((r) => r.data),
   updateEvent: (id, b) => http.put(`/api/events/${id}`, b).then((r) => r.data),
   cancelEvent: (id) => http.post(`/api/events/${id}/cancel`).then((r) => r.data),
-  eventBookings: (id) => http.get(`/api/events/${id}/bookings`).then((r) => r.data),
+  eventBookings: (id, params) => http.get(`/api/events/${id}/bookings`, { params }).then((r) => r.data),
 
   createHold: (event_id, seat_count) => http.post("/api/holds", { event_id, seat_count }).then((r) => r.data),
   getHold: (id) => http.get(`/api/holds/${id}`).then((r) => r.data),

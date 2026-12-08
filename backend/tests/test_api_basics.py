@@ -231,9 +231,13 @@ async def test_event_cancel_and_attendees(client):
     avail_list = (await client.get("/api/events", params={"available_only": True}, headers=u1["headers"])).json()
     assert eid not in [e["id"] for e in avail_list]
 
-    # Confirmed booking remains confirmed until user cancels it
+    # Confirmed booking remains confirmed until user cancels it, and exposes event_status='CANCELLED'
     mine = (await client.get("/api/my-bookings", headers=u1["headers"])).json()
-    assert any(b["booking_id"] == b1["booking_id"] and b["status"] == "CONFIRMED" for b in mine["bookings"])
+    matched = [b for b in mine["bookings"] if b["booking_id"] == b1["booking_id"]]
+    assert len(matched) == 1
+    assert matched[0]["status"] == "CONFIRMED"
+    assert matched[0]["event_status"] == "CANCELLED"
+    assert matched[0]["venue"] == "Arena"
     assert (await client.post(f"/api/bookings/{b1['booking_id']}/cancel", headers=u1["headers"])).status_code == 200
     assert db_state(uuid.UUID(eid))["available_seats"] == 10
 

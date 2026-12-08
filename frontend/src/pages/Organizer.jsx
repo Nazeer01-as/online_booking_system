@@ -71,6 +71,7 @@ function EventRow({ ev, recon, onChanged, setMsg, setErr }) {
   const [editing, setEditing] = useState(false);
   const [showAttendees, setShowAttendees] = useState(false);
   const [attendees, setAttendees] = useState(null);
+  const [attFilter, setAttFilter] = useState("");
   const [attLoading, setAttLoading] = useState(false);
   const cancelled = ev.status === "CANCELLED";
 
@@ -103,7 +104,7 @@ function EventRow({ ev, recon, onChanged, setMsg, setErr }) {
     setShowAttendees(true);
     setAttLoading(true);
     try {
-      setAttendees(await api.eventBookings(ev.id));
+      setAttendees(await api.eventBookings(ev.id, { limit: 500 }));
     } catch (e) {
       setErr(apiError(e).message);
       setShowAttendees(false);
@@ -160,43 +161,65 @@ function EventRow({ ev, recon, onChanged, setMsg, setErr }) {
       )}
       {showAttendees && (
         <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-sm font-semibold">Attendees</h3>
-            <button type="button" onClick={async () => {
-              setAttLoading(true);
-              try { setAttendees(await api.eventBookings(ev.id)); }
-              catch (e) { setErr(apiError(e).message); }
-              finally { setAttLoading(false); }
-            }} className="text-xs text-indigo-600 underline">Refresh</button>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">
+              Attendees ({ev.confirmed_booked_seats} confirmed seat{ev.confirmed_booked_seats === 1 ? "" : "s"})
+            </h3>
+            <div className="flex items-center gap-2">
+              {attendees && attendees.length > 0 && (
+                <input
+                  value={attFilter}
+                  onChange={(e) => setAttFilter(e.target.value)}
+                  placeholder="Filter name or email…"
+                  className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                />
+              )}
+              <button type="button" onClick={async () => {
+                setAttLoading(true);
+                try { setAttendees(await api.eventBookings(ev.id, { limit: 500 })); }
+                catch (e) { setErr(apiError(e).message); }
+                finally { setAttLoading(false); }
+              }} className="text-xs text-indigo-600 underline">Refresh</button>
+            </div>
           </div>
           {attLoading ? <p className="text-xs text-slate-500">Loading attendees…</p>
             : !attendees || attendees.length === 0 ? <p className="text-xs text-slate-500">No bookings yet.</p>
-            : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-slate-500">
-                      <th className="py-1 pr-3">Name</th>
-                      <th className="py-1 pr-3">Email</th>
-                      <th className="py-1 pr-3">Seats</th>
-                      <th className="py-1 pr-3">Status</th>
-                      <th className="py-1">Booked</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {attendees.map((b) => (
-                      <tr key={b.booking_id} className="border-b border-slate-100 last:border-0">
-                        <td className="py-1.5 pr-3 font-medium">{b.attendee_name}</td>
-                        <td className="py-1.5 pr-3 text-slate-600">{b.attendee_email}</td>
-                        <td className="py-1.5 pr-3">{b.seat_count}</td>
-                        <td className="py-1.5 pr-3"><Badge status={b.status} /></td>
-                        <td className="py-1.5 text-slate-500">{fmtDate(b.created_at)}</td>
+            : (() => {
+              const q = attFilter.trim().toLowerCase();
+              const filtered = q
+                ? attendees.filter((b) =>
+                    b.attendee_name.toLowerCase().includes(q) || b.attendee_email.toLowerCase().includes(q)
+                  )
+                : attendees;
+              return filtered.length === 0 ? (
+                <p className="text-xs text-slate-500">No attendees match "{attFilter}".</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-slate-500">
+                        <th className="py-1 pr-3">Name</th>
+                        <th className="py-1 pr-3">Email</th>
+                        <th className="py-1 pr-3">Seats</th>
+                        <th className="py-1 pr-3">Status</th>
+                        <th className="py-1">Booked</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                    </thead>
+                    <tbody>
+                      {filtered.map((b) => (
+                        <tr key={b.booking_id} className="border-b border-slate-100 last:border-0">
+                          <td className="py-1.5 pr-3 font-medium">{b.attendee_name}</td>
+                          <td className="py-1.5 pr-3 text-slate-600">{b.attendee_email}</td>
+                          <td className="py-1.5 pr-3">{b.seat_count}</td>
+                          <td className="py-1.5 pr-3"><Badge status={b.status} /></td>
+                          <td className="py-1.5 text-slate-500">{fmtDate(b.created_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })()}
         </div>
       )}
     </Card>

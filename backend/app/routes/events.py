@@ -90,10 +90,12 @@ def cancel_event(
 @router.get("/events/{event_id}/bookings", response_model=list[EventBookingOut])
 def event_bookings(
     event_id: uuid.UUID,
+    limit: int = Query(default=200, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     user: CurrentUser = Depends(require_organizer),
     db: Session = Depends(get_db),
 ):
-    return svc.event_bookings(db, user, event_id)
+    return svc.event_bookings(db, user, event_id, limit=limit, offset=offset)
 
 
 @router.get("/dashboard/summary", response_model=DashboardOut)

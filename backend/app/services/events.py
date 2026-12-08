@@ -220,7 +220,14 @@ def cancel_event(db: Session, user: CurrentUser, event_id: uuid.UUID) -> dict:
     return get_event(db, event_id)
 
 
-def event_bookings(db: Session, user: CurrentUser, event_id: uuid.UUID) -> list[dict]:
+def event_bookings(
+    db: Session,
+    user: CurrentUser,
+    event_id: uuid.UUID,
+    *,
+    limit: int = 200,
+    offset: int = 0,
+) -> list[dict]:
     """List bookings/attendees for an event owned by the current organizer."""
     ev = db.execute(select(Event.organizer_id).where(Event.id == event_id)).first()
     if ev is None or ev.organizer_id != user.id:
@@ -238,7 +245,9 @@ def event_bookings(db: Session, user: CurrentUser, event_id: uuid.UUID) -> list[
         )
         .join(User, User.id == Booking.user_id)
         .where(Booking.event_id == event_id)
-        .order_by(Booking.created_at.desc())
+        .order_by(Booking.created_at.desc(), Booking.id)
+        .limit(limit)
+        .offset(offset)
     ).all()
     db.rollback()
     return [dict(r._mapping) for r in rows]

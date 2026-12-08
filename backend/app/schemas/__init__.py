@@ -163,6 +163,9 @@ class BookingOut(BaseModel):
     hold_id: uuid.UUID
     event_id: uuid.UUID
     event_name: str
+    event_status: str
+    event_date: datetime
+    venue: str
     seat_count: int
     status: str
     created_at: datetime
@@ -170,6 +173,9 @@ class BookingOut(BaseModel):
 
 class HoldDetail(HoldOut):
     event_name: str
+    event_status: str
+    event_date: datetime
+    venue: str
     created_at: datetime
 
 
